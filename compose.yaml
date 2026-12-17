@@ -1,0 +1,84 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      INVOICEFLOW_DATA: /data
+      INVOICEFLOW_INGEST_KEY: ${INVOICEFLOW_INGEST_KEY:-}
+      INVOICEFLOW_REVIEW_KEY: ${INVOICEFLOW_REVIEW_KEY:-}
+      INVOICEFLOW_REPORT_KEY: ${INVOICEFLOW_REPORT_KEY:-}
+      INVOICEFLOW_PUBLIC_URL: ${INVOICEFLOW_PUBLIC_URL:-http://127.0.0.1:${WEB_PORT:-3000}}
+      INVOICEFLOW_INBOX: ${INVOICEFLOW_INBOX:-invoices@example.test}
+      INVOICEFLOW_REVIEWER: ${INVOICEFLOW_REVIEWER:-reviewer@example.test}
+      INVOICEFLOW_REPORT_RECIPIENTS: ${INVOICEFLOW_REPORT_RECIPIENTS:-management@example.test}
+      INVOICEFLOW_MAIL_LOCALE: ${INVOICEFLOW_MAIL_LOCALE:-en}
+      INVOICEFLOW_REPORT_TIMEZONE: ${INVOICEFLOW_REPORT_TIMEZONE:-Asia/Damascus}
+      INVOICEFLOW_REMINDER_MINUTES: ${INVOICEFLOW_REMINDER_MINUTES:-1440}
+    volumes:
+      - invoiceflow-data:/data
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 50s
+  web:
+    build: ./frontend
+    environment:
+      INVOICEFLOW_API: http://api:8000
+      INVOICEFLOW_N8N_INTERNAL: http://n8n:5678
+      INVOICEFLOW_N8N_URL: http://127.0.0.1:${N8N_PORT:-5679}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.49.9
+    profiles: [automation]
+    environment:
+      GENERIC_TIMEZONE: Asia/Damascus
+      TZ: Asia/Damascus
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      N8N_EDITOR_BASE_URL: http://127.0.0.1:${N8N_PORT:-5679}
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DEFAULT_BINARY_DATA_MODE: filesystem
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "2000"
+    volumes:
+      - invoiceflow-n8n:/home/node/.n8n
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5679}:5678"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      api:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+  mailpit:
+    image: axllent/mailpit:v1.30.7
+    profiles: [automation]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: "1000"
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes:
+      - invoiceflow-mailpit:/data
+    ports:
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8026}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1026}:1025"
+volumes:
+  invoiceflow-data:
+  invoiceflow-n8n:
+  invoiceflow-mailpit:

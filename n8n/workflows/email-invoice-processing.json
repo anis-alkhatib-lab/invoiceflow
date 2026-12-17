@@ -1,0 +1,1487 @@
+{
+  "id": "InvoiceFlow-Email-v1",
+  "name": "Automated Email Invoice Processing",
+  "nodes": [
+    {
+      "id": "bf684377-69d8-5360-a43c-a939ad44b0b1",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f5d44faf-5061-53dc-91c9-39f133caf6e6",
+      "name": "Run on schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2d50f952-0dac-5fd5-ba3d-afb5f7b59e5e",
+      "name": "Mailbox",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -35,
+        155
+      ],
+      "parameters": {
+        "content": "## 1 · Read the invoice mailbox\nPoll Mailpit by recipient. Ignore automated mail and inspect MIME attachment metadata.",
+        "width": 1200,
+        "height": 530,
+        "color": 5
+      }
+    },
+    {
+      "id": "02f68ba6-301d-536e-81d7-b359e055ee61",
+      "name": "Ledger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1170,
+        155
+      ],
+      "parameters": {
+        "content": "## 2 · Register individual attachments\nInvoiceFlow validates type and size and stores Message-ID plus attachment position. Existing outcomes skip uploads.",
+        "width": 1100,
+        "height": 530,
+        "color": 4
+      }
+    },
+    {
+      "id": "05d6d1ce-a470-504a-ade0-b7f72529a2bc",
+      "name": "Worker",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2070,
+        730
+      ],
+      "parameters": {
+        "content": "## 3 · Route and process attachments\nPoll durable document status with increasing delays. Later runs resume pending attachments without uploading them again.",
+        "width": 3000,
+        "height": 690,
+        "color": 5
+      }
+    },
+    {
+      "id": "5a60401f-927d-5d81-8536-0a591c915bdc",
+      "name": "Summary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3070,
+        155
+      ],
+      "parameters": {
+        "content": "## 4 · Record the ingestion summary\nCounts distinguish approved, review, duplicate, failed, skipped and operational errors.",
+        "width": 1220,
+        "height": 535,
+        "color": 6
+      }
+    },
+    {
+      "id": "45fba1b2-ede8-59e9-9e85-5a3ecfb6fc4f",
+      "name": "Read invoice inbox settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api:8000/api/automation/ingest/config",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      }
+    },
+    {
+      "id": "aa5eaec2-f475-5031-990b-daf49139709c",
+      "name": "Search Mailpit inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://mailpit:8025/api/v1/search",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "start",
+                    "value": "={{ $pageCount * 100 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ ($response.body.messages ?? []).length < 100 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 11,
+              "requestInterval": 100
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ 'to:' + $json.inbox + ' !from:' + $json.sender }}"
+            },
+            {
+              "name": "limit",
+              "value": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "87100a6b-8867-5007-8a24-52e4d1582f04",
+      "name": "Select invoice emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const {inbox, sender} = $('Read invoice inbox settings').first().json;\nconst messages = $input.all().flatMap(({json}) => json.messages ?? []);\nconst unique = new Map();\nfor (const message of messages) {\n  if (message.From?.Address?.toLowerCase() !== sender &&\n      message.To?.some(({Address}) => Address?.toLowerCase() === inbox)) unique.set(message.ID, message);\n}\nreturn [...unique.values()].reverse().map(({ID, MessageID}) => ({json: {ID, MessageID}}))\n  .concat(unique.size ? [] : [{json: {empty: true}}]);"
+      }
+    },
+    {
+      "id": "b1e14212-4f10-5b5f-be49-99cc5a63d159",
+      "name": "Read MIME attachment metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://mailpit:8025/api/v1/message/' + encodeURIComponent($json.ID) }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "76e7e277-61d5-575a-b6bb-611910c95e66",
+      "name": "Register message and attachments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1260,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/automation/ingest/mail",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  message_id: $json.MessageID || $json.ID, mailbox_id: $json.ID,\n  attachments: ($json.Attachments ?? []).map(part => ({\n    part: part.PartID, filename: part.FileName || 'attachment', size: part.Size\n  }))\n} }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "284c67dc-16b7-5751-8f22-581b5fac1571",
+      "name": "Mailbox is empty",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        575
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd9cc45d-98ef-5f50-b1eb-612d6d2e7140",
+              "name": "outcome",
+              "type": "string",
+              "value": "nothing_to_do"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1b7421b5-d29b-559f-9396-e1d3d74350e3",
+      "name": "Invoice emails found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        855,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "9c8f0803-3637-5955-872e-ddc2814dab5d",
+              "leftValue": "={{ !$json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7ba59f2a-517f-52ac-a2fb-f651826cb747",
+      "name": "Expand intake ledger entries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1510,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const attachments = new Map();\nconst failures = [];\nfor (const {json} of $input.all()) {\n  if (!Array.isArray(json.attachments)) failures.push({json: {outcome: 'temporary_error'}});\n  else for (const attachment of json.attachments) attachments.set(attachment.id, {json: attachment});\n}\nreturn [...attachments.values(), ...failures];"
+      }
+    },
+    {
+      "id": "714e1f2c-15eb-5bec-ae0f-e0eeb31c836e",
+      "name": "For each attachment",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1910,
+        420
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "79a50455-57d6-5f56-a8d7-5f7f8f1ff771",
+      "name": "Download attachment from Mailpit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2410,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://mailpit:8025/api/v1/message/' + encodeURIComponent($json.mailbox_id) + '/part/' + encodeURIComponent($json.part) }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "123e4de1-7f55-5542-9368-3cfa9b9d0317",
+      "name": "Queue document in InvoiceFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2630,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/automation/ingest/attachments/' + $('For each attachment').item.json.id }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a1ebe4e0-1c34-54d9-93ec-ff29e7883bc6",
+      "name": "Use persisted or skipped outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2390,
+        1140
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0383a2ea-b0bf-55e5-81ee-9468001a7ad3",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.outcome ?? ($json.existing && $json.document_id ? 'previously_processed' : $json.status) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1ef1787a-4d1b-5bb3-93b0-2fcb2e756144",
+      "name": "Record temporary attachment error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2740,
+        1250
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fcdd6476-b3c5-5b9e-b962-8e2dcc1a159c",
+              "name": "outcome",
+              "type": "string",
+              "value": "temporary_error"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d6b920f8-63a7-5fd6-b234-27627e12465c",
+      "name": "Record permanent attachment error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3020,
+        1140
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "abddc345-247c-5d79-b6b1-ed340e591c78",
+              "name": "outcome",
+              "type": "string",
+              "value": "permanent_error"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b683aa42-bb32-5c51-b6a4-233dc005058b",
+      "name": "Start processing watch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        900
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}, index) => ({\n  json: {...json, attempt: 0, delay: 1}, pairedItem: index\n}));"
+      }
+    },
+    {
+      "id": "dfde3537-0adf-5682-820d-52ca3202ca4f",
+      "name": "Wait before status check",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3280,
+        900
+      ],
+      "parameters": {
+        "amount": "={{ $json.delay }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "88092bee-d14c-5a27-8a69-4c2f1b9b91fa",
+      "name": "Read persisted processing result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://api:8000/api/automation/ingest/attachments/' + $json.id }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "49ba1e21-9a16-56df-a6a4-f406a29b05a4",
+      "name": "Plan next status check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3720,
+        900
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}, index) => {\n  const watch = $('Wait before status check').itemMatching(index).json;\n  const attempt = watch.attempt + 1;\n  const transient = !json.statusCode || json.statusCode === 429 || json.statusCode >= 500;\n  return {json: {...watch, ...json.body, attempt, delay: Math.min(2 ** attempt, 16),\n    again: (transient || json.body?.status === 'Pending') && attempt < 6,\n    result: json.body?.status === 'Pending' ? 'processing_timeout' :\n      json.body?.status ?? (transient ? 'temporary_error' : 'permanent_error')}, pairedItem: index};\n});"
+      }
+    },
+    {
+      "id": "35fc19d8-dbc5-5a07-90a7-95cadc5be7d0",
+      "name": "Record review queue outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4530,
+        840
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3511af8e-75b5-5579-9858-f297518ebe35",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.result }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "44e412ce-519f-59da-b6ae-d0c38188025f",
+      "name": "Record approved invoice",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4530,
+        955
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3ec99aa2-e90f-50a9-9269-0b036d16da6b",
+              "name": "outcome",
+              "type": "string",
+              "value": "Approved"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b407b313-6674-58ba-9b6f-2277a4ee95b5",
+      "name": "Record failed document",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4530,
+        1070
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c6719df3-982e-5b86-9290-94b2de6ebddd",
+              "name": "outcome",
+              "type": "string",
+              "value": "Failed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f2e662eb-84fc-5af4-9e36-cd5ea5e10a94",
+      "name": "Record polling or processing error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4530,
+        1185
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fadbc00a-c502-51e3-9779-32bd404ab288",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.result }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "38743417-bc75-565b-ba9e-7bbbe8575b22",
+      "name": "Can this attachment be submitted?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2170,
+        900
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "edc537ac-3216-58a1-baeb-49b92d56c19c",
+                    "leftValue": "={{ $json.status === 'ready' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Download and submit"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "15b8ab06-4fe5-5094-b747-abfeabfb72f9",
+                    "leftValue": "={{ $json.status === 'Pending' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Resume processing watch"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "10d57537-a23b-5a4e-ad79-e9bda908e128",
+      "name": "Was the attachment queued?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2840,
+        900
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "46ee9704-ecce-502a-8a8a-6dcafff8a8ab",
+                    "leftValue": "={{ $json.status === 'Pending' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Watch the worker"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e403a9d2-60ab-5779-a170-1bebb2c86be4",
+                    "leftValue": "={{ Boolean($json.document_id) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Already processed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "052dc025-17e8-5a13-b69a-53c4e98dfbe2",
+                    "leftValue": "={{ ['attachment_size_mismatch', 'request_conflict', 'unsupported_type', 'size_limit'].includes($json.detail) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Permanent rejection"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "d918a3e1-fe01-5475-8d95-a3dfcd127cb2",
+      "name": "Keep waiting for the worker?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3940,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "027fa168-fb4e-5d52-8df3-ed0612fbf516",
+              "leftValue": "={{ $json.again }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "66406677-d4f6-5ed8-bd97-97064d76a892",
+      "name": "Route persisted invoice status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4230,
+        940
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "a85cc67e-d5d4-542e-be19-dcf5ba7a2526",
+                    "leftValue": "={{ ['Review', 'Duplicate'].includes($json.result) }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Human review"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "2999f8f4-135d-500a-9121-cd6a99376645",
+                    "leftValue": "={{ $json.result === 'Approved' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Financial reporting"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d7f9e766-44f6-52f8-97ed-de247d87df0c",
+                    "leftValue": "={{ $json.result === 'Failed' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Technical failure"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "bee9b762-acaf-58bf-9963-7b52fe03bb66",
+      "name": "Return outcome to the attachment batch",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4820,
+        1300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "02fa5326-d100-5a51-bd13-84fcaf421904",
+      "name": "Summarize execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3150,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const counts = {};\nconst problems = new Set(['temporary_error', 'permanent_error', 'processing_timeout',\n  'uncertain', 'retry', 'rejected', 'retry_limit', 'error']);\nfor (const {json} of $input.all()) {\n  const outcome = json.outcome;\n  if (outcome && outcome !== 'nothing_to_do') counts[outcome] = (counts[outcome] ?? 0) + 1;\n}\nconst entries = Object.entries(counts);\nconst issues = entries.filter(([key]) => problems.has(key)).reduce((count, [, value]) => count + value, 0);\nconst total = entries.reduce((count, [, value]) => count + value, 0);\nreturn [{json: {counts, outcome: issues === 0 ? 'success' : issues === total ? 'failed' : 'partial'}}];"
+      }
+    },
+    {
+      "id": "72c3f087-05ca-5df4-9260-03cb89ae6545",
+      "name": "Record execution in InvoiceFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3400,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/automation/ingest/runs/' + $execution.id }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}"
+      }
+    },
+    {
+      "id": "c1a8514e-82d0-54ab-8b80-c32fbf01d2ac",
+      "name": "Fail execution on operational errors",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3860,
+        540
+      ],
+      "parameters": {
+        "errorMessage": "InvoiceFlow automation recorded operational failures. See the execution summary."
+      }
+    },
+    {
+      "id": "0c08b9d3-2e8e-5aea-9ee0-4f25bb06d6f7",
+      "name": "Execution complete",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3860,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76e8e6c1-e2ea-547f-96ec-e7ae87c16492",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.outcome }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "45dcb8f7-ff37-5fb7-9e4f-a9294442e855",
+      "name": "Operational failures?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3635,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "e42cbe91-c675-5da9-9f03-0e2e2f8f0ea6",
+              "leftValue": "={{ $json.outcome !== 'success' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read invoice inbox settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read invoice inbox settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read invoice inbox settings": {
+      "main": [
+        [
+          {
+            "node": "Search Mailpit inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Mailpit inbox": {
+      "main": [
+        [
+          {
+            "node": "Select invoice emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select invoice emails": {
+      "main": [
+        [
+          {
+            "node": "Invoice emails found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice emails found?": {
+      "main": [
+        [
+          {
+            "node": "Read MIME attachment metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mailbox is empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read MIME attachment metadata": {
+      "main": [
+        [
+          {
+            "node": "Register message and attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register message and attachments": {
+      "main": [
+        [
+          {
+            "node": "Expand intake ledger entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand intake ledger entries": {
+      "main": [
+        [
+          {
+            "node": "For each attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mailbox is empty": {
+      "main": [
+        [
+          {
+            "node": "For each attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "For each attachment": {
+      "main": [
+        [
+          {
+            "node": "Summarize execution",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Can this attachment be submitted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can this attachment be submitted?": {
+      "main": [
+        [
+          {
+            "node": "Download attachment from Mailpit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start processing watch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use persisted or skipped outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download attachment from Mailpit": {
+      "main": [
+        [
+          {
+            "node": "Queue document in InvoiceFlow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record temporary attachment error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue document in InvoiceFlow": {
+      "main": [
+        [
+          {
+            "node": "Was the attachment queued?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was the attachment queued?": {
+      "main": [
+        [
+          {
+            "node": "Start processing watch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Use persisted or skipped outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record permanent attachment error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record temporary attachment error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start processing watch": {
+      "main": [
+        [
+          {
+            "node": "Wait before status check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before status check": {
+      "main": [
+        [
+          {
+            "node": "Read persisted processing result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read persisted processing result": {
+      "main": [
+        [
+          {
+            "node": "Plan next status check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan next status check": {
+      "main": [
+        [
+          {
+            "node": "Keep waiting for the worker?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep waiting for the worker?": {
+      "main": [
+        [
+          {
+            "node": "Wait before status check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route persisted invoice status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route persisted invoice status": {
+      "main": [
+        [
+          {
+            "node": "Record review queue outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record approved invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record failed document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record polling or processing error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use persisted or skipped outcome": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record temporary attachment error": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record permanent attachment error": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record review queue outcome": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record approved invoice": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record failed document": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record polling or processing error": {
+      "main": [
+        [
+          {
+            "node": "Return outcome to the attachment batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Return outcome to the attachment batch": {
+      "main": [
+        [
+          {
+            "node": "For each attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize execution": {
+      "main": [
+        [
+          {
+            "node": "Record execution in InvoiceFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record execution in InvoiceFlow": {
+      "main": [
+        [
+          {
+            "node": "Operational failures?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operational failures?": {
+      "main": [
+        [
+          {
+            "node": "Fail execution on operational errors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execution complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 900,
+    "saveManualExecutions": true,
+    "timezone": "Asia/Damascus"
+  }
+}

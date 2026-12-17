@@ -1,0 +1,362 @@
+{
+  "01-en-text.pdf": {
+    "fields": {
+      "supplier": "Atlas Office Supplies",
+      "invoice_number": "INV-0001",
+      "invoice_date": "2025-11-01",
+      "currency": "SAR",
+      "subtotal": "117.25",
+      "tax": "17.59",
+      "total": "134.84"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "02-en-text.pdf": {
+    "fields": {
+      "supplier": "Northstar Stationery",
+      "invoice_number": "INV-0002",
+      "invoice_date": "2025-11-02",
+      "currency": "AED",
+      "subtotal": "134.25",
+      "tax": "6.71",
+      "total": "140.96"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "03-ar-text.pdf": {
+    "fields": {
+      "supplier": "مؤسسة الهدى",
+      "invoice_number": "INV-0003",
+      "invoice_date": "2025-11-03",
+      "currency": "SAR",
+      "subtotal": "151.25",
+      "tax": "22.69",
+      "total": "173.94"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "04-en-text.pdf": {
+    "fields": {
+      "supplier": "Harbor Equipment",
+      "invoice_number": "INV-0004",
+      "invoice_date": "2025-11-04",
+      "currency": "AED",
+      "subtotal": "168.25",
+      "tax": "8.41",
+      "total": "176.66"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "05-en-text.pdf": {
+    "fields": {
+      "supplier": "Juniper Office Goods",
+      "invoice_number": "INV-0005",
+      "invoice_date": "2025-11-05",
+      "currency": "SAR",
+      "subtotal": "185.25",
+      "tax": "27.79",
+      "total": "213.04"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "06-ar-text.pdf": {
+    "fields": {
+      "supplier": "شركة النور",
+      "invoice_number": "0007",
+      "invoice_date": "2025-11-06",
+      "currency": "AED",
+      "subtotal": "202.25",
+      "tax": "10.11",
+      "total": "212.36"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "07-en-text.pdf": {
+    "fields": {
+      "supplier": "Atlas Office Supplies",
+      "invoice_number": "0007",
+      "invoice_date": "2025-11-07",
+      "currency": "SAR",
+      "subtotal": "219.25",
+      "tax": "32.89",
+      "total": "252.14"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "08-en-text.pdf": {
+    "fields": {
+      "supplier": "Northstar Stationery",
+      "invoice_number": "INV-0008",
+      "invoice_date": "2025-11-08",
+      "currency": "AED",
+      "subtotal": "236.25",
+      "tax": "11.81",
+      "total": "248.06"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "09-ar-text.pdf": {
+    "fields": {
+      "supplier": "شركة الندى",
+      "invoice_number": "INV-0009",
+      "invoice_date": "2025-11-09",
+      "currency": "SAR",
+      "subtotal": "253.25",
+      "tax": "37.99",
+      "total": "291.24"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "10-en-text.pdf": {
+    "fields": {
+      "supplier": "Harbor Equipment",
+      "invoice_number": "INV-0010",
+      "invoice_date": "2025-11-10",
+      "currency": "AED",
+      "subtotal": "270.25",
+      "tax": "13.51",
+      "total": "283.76"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "11-en-text.pdf": {
+    "fields": {
+      "supplier": "Juniper Office Goods",
+      "invoice_number": "INV-0011",
+      "invoice_date": "2025-11-11",
+      "currency": "SAR",
+      "subtotal": "287.25",
+      "tax": "43.09",
+      "total": "330.34"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "12-ar-text.pdf": {
+    "fields": {
+      "supplier": "شركة السلام",
+      "invoice_number": "INV-0012",
+      "invoice_date": "2025-11-12",
+      "currency": "AED",
+      "subtotal": "304.25",
+      "tax": "15.21",
+      "total": "319.46"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "13-en-text.pdf": {
+    "fields": {
+      "supplier": "Atlas Office Supplies",
+      "invoice_number": "INV-0013",
+      "invoice_date": "2025-11-13",
+      "currency": "SAR",
+      "subtotal": "321.25",
+      "tax": "48.19",
+      "total": "369.44"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "14-en-text.pdf": {
+    "fields": {
+      "supplier": "Northstar Stationery",
+      "invoice_number": "INV-0014",
+      "invoice_date": "2025-11-14",
+      "currency": "AED",
+      "subtotal": "338.25",
+      "tax": "16.91",
+      "total": "355.16"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "15-ar-text.pdf": {
+    "fields": {
+      "supplier": "شركة الأمل",
+      "invoice_number": "INV-0015",
+      "invoice_date": "2025-11-15",
+      "currency": "SAR",
+      "subtotal": "355.25",
+      "tax": "53.29",
+      "total": "408.54"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "16-en-text.pdf": {
+    "fields": {
+      "supplier": "Harbor Equipment",
+      "invoice_number": "INV-0016",
+      "invoice_date": "2025-11-16",
+      "currency": "AED",
+      "subtotal": "372.25",
+      "tax": "18.61",
+      "total": "390.86"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "17-en-text.pdf": {
+    "fields": {
+      "supplier": "Juniper Office Goods",
+      "invoice_number": "INV-0017",
+      "invoice_date": "2025-11-17",
+      "currency": "SAR",
+      "subtotal": "389.25",
+      "tax": "58.39",
+      "total": "447.64"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "18-ar-text.pdf": {
+    "fields": {
+      "supplier": "مؤسسة الهدى",
+      "invoice_number": "INV-0018",
+      "invoice_date": "2025-11-18",
+      "currency": "AED",
+      "subtotal": "406.25",
+      "tax": "20.31",
+      "total": "426.56"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "19-en-text.pdf": {
+    "fields": {
+      "supplier": "Atlas Office Supplies",
+      "invoice_number": "INV-0019",
+      "invoice_date": "2025-11-19",
+      "currency": "SAR",
+      "subtotal": "423.25",
+      "tax": "63.49",
+      "total": "486.74"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "20-en-text.pdf": {
+    "fields": {
+      "supplier": "Northstar Stationery",
+      "invoice_number": "INV-0020",
+      "invoice_date": "2025-11-20",
+      "currency": "AED",
+      "subtotal": "440.25",
+      "tax": "22.01",
+      "total": "462.26"
+    },
+    "method": "text",
+    "initial_status": "Approved"
+  },
+  "21-ar-scan.png": {
+    "fields": {
+      "supplier": "شركة النور",
+      "invoice_number": "INV-0021",
+      "invoice_date": "2025-11-21",
+      "currency": "SAR",
+      "subtotal": "457.25",
+      "tax": "68.59",
+      "total": "525.84"
+    },
+    "method": "ocr",
+    "initial_status": "Review"
+  },
+  "22-ar-scan.png": {
+    "fields": {
+      "supplier": "شركة النور",
+      "invoice_number": "INV-0022",
+      "invoice_date": "2025-11-22",
+      "currency": "AED",
+      "subtotal": "474.25",
+      "tax": "23.71",
+      "total": "497.96"
+    },
+    "method": "ocr",
+    "initial_status": "Review"
+  },
+  "23-en-scan.pdf": {
+    "fields": {
+      "supplier": "Juniper Office Goods",
+      "invoice_number": "INV-0023",
+      "invoice_date": "2025-11-23",
+      "currency": "SAR",
+      "subtotal": "491.25",
+      "tax": "73.69",
+      "total": "564.94"
+    },
+    "method": "ocr",
+    "initial_status": "Review"
+  },
+  "24-ar-scan.jpg": {
+    "fields": {
+      "supplier": "شركة الندى",
+      "invoice_number": "INV-0024",
+      "invoice_date": "2025-11-24",
+      "currency": "AED",
+      "subtotal": "508.25",
+      "tax": "25.41",
+      "total": "533.66"
+    },
+    "method": "ocr",
+    "initial_status": "Review"
+  },
+  "25-en-scan.jpg": {
+    "fields": {
+      "supplier": "Atlas Office Supplies",
+      "invoice_number": "INV-0025",
+      "invoice_date": "2025-11-25",
+      "currency": "SAR",
+      "subtotal": "525.25",
+      "tax": "78.79",
+      "total": "604.04"
+    },
+    "method": "ocr",
+    "initial_status": "Review"
+  },
+  "26-en-text.pdf": {
+    "fields": {
+      "supplier": "Northstar Stationery",
+      "invoice_number": "INV-0026",
+      "invoice_date": "2025-11-26",
+      "currency": "AED",
+      "subtotal": "542.25",
+      "tax": "27.11",
+      "total": "569.38"
+    },
+    "method": "text",
+    "initial_status": "Review"
+  },
+  "27-ar-text.pdf": {
+    "fields": {
+      "supplier": "شركة السلام",
+      "invoice_number": "INV-0027",
+      "invoice_date": "2025-11-27",
+      "currency": "SAR",
+      "subtotal": "559.25",
+      "tax": "83.89",
+      "total": "643.10"
+    },
+    "method": "text",
+    "initial_status": "Review"
+  },
+  "28-copy.pdf": {
+    "initial_status": "Duplicate"
+  },
+  "29-copy.pdf": {
+    "initial_status": "Duplicate"
+  },
+  "30-damaged.pdf": {
+    "initial_status": "Failed"
+  }
+}

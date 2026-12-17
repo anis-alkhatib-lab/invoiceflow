@@ -1,0 +1,900 @@
+{
+  "id": "InvoiceFlow-Review-v1",
+  "name": "Invoice Validation and Human Review Automation",
+  "nodes": [
+    {
+      "id": "2d850672-0137-5a84-959e-842d8a9c63ca",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c70b5c9d-8a59-5e87-a246-0067e73f1068",
+      "name": "Run on schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a92c3eb8-15d5-5ea7-b772-b7b2b1fa76fb",
+      "name": "Review queue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -35,
+        155
+      ],
+      "parameters": {
+        "content": "## 1 · Load unresolved invoices\nUse actual Review, Duplicate and Failed states. Failures take the technical alert branch. Failed or resolved invoices never receive review reminders.",
+        "width": 1200,
+        "height": 545,
+        "color": 5
+      }
+    },
+    {
+      "id": "c82a8f68-9bd0-5d36-8653-9233cc5d9a50",
+      "name": "Read unresolved invoice candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        420
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://api:8000/api/automation/review/candidates",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "after",
+                    "value": "={{ $response.body?.next ?? 0 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.next == null }}",
+              "limitPagesFetched": true,
+              "maxRequests": 20,
+              "requestInterval": 100
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      }
+    },
+    {
+      "id": "8639ca89-bbd0-5975-9e66-8be3593982ad",
+      "name": "Expand review candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().flatMap(({json}) => json.items ?? []);\nreturn rows.length ? rows.map(json => ({json})) : [{json: {empty: true}}];"
+      }
+    },
+    {
+      "id": "17ee3df0-e804-5c91-8d05-9332f6a05963",
+      "name": "Categorize technical or human review",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        750,
+        420
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bac98457-6985-5e4f-9854-91b728f5d244",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.status === 'Failed' ? 'technical' : 'human_review' }}"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "1383aecc-c43d-5884-8943-7410dbb9bdeb",
+      "name": "Delivery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1190,
+        155
+      ],
+      "parameters": {
+        "content": "## 2 · Claim and deliver\nInvoiceFlow rechecks eligibility and claims a single delivery. Mailpit captures the HTML and any workbook locally.",
+        "width": 1730,
+        "height": 600,
+        "color": 4
+      }
+    },
+    {
+      "id": "38901954-ffa3-5c7d-982b-a01f798ca71a",
+      "name": "Recovery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        790
+      ],
+      "parameters": {
+        "content": "## 3 · Recover safely\nSearch by deterministic Message-ID when delivery is uncertain. Only a verified receipt can resolve the ambiguous send.",
+        "width": 1160,
+        "height": 470,
+        "color": 6
+      }
+    },
+    {
+      "id": "410b98a5-3f29-51f8-aee0-bd23fda836e9",
+      "name": "Summary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2950,
+        155
+      ],
+      "parameters": {
+        "content": "## 4 · Record the execution\nStore delivery outcomes and execution counts. Operational errors stay visible in n8n.",
+        "width": 1180,
+        "height": 590,
+        "color": 5
+      }
+    },
+    {
+      "id": "6a2827be-e3bc-58fe-b348-1815ed1b0ddd",
+      "name": "For each delivery candidate",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1030,
+        380
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "17c68b7b-cc4b-50cb-88f5-dbe2768e3ebe",
+      "name": "Recheck eligibility and claim review email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1250,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/automation/review/review-claim",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id: $json.id, episode: $json.episode, status: $json.status} }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b45a4fc0-0195-5f65-a108-203535d9eb28",
+      "name": "Candidate available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1110,
+        700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "5200312f-46d6-5f93-8e3e-27db07fafb36",
+              "leftValue": "={{ !$json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0a706f3e-fe6c-5611-ad02-1782c5abafa5",
+      "name": "No delivery candidates",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1370,
+        715
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7909b021-c67f-5910-b0de-5abf579b095a",
+              "name": "outcome",
+              "type": "string",
+              "value": "nothing_to_do"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cbbadda1-d8b8-5347-b4da-207026411bd0",
+      "name": "Deliver HTML email to Mailpit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1850,
+        435
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://mailpit:8025/api/v1/send",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.mail }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5cf66659-2478-54d1-8f02-9836bd841416",
+      "name": "Find existing Mailpit receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://mailpit:8025/api/v1/search",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ 'message-id:' + $json.message_id }}"
+            },
+            {
+              "name": "limit",
+              "value": 5
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c0b72b6f-7d5f-5864-9f66-e3adaeca3c38",
+      "name": "Classify send result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        435
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}, index) => {\n  const claim = $(\"Recheck eligibility and claim review email\").itemMatching(index).json;\n  const receipt = json.body?.ID;\n  const state = json.statusCode === 200 && receipt ? 'sent' :\n    [400, 401, 403, 413, 422].includes(json.statusCode) ? 'rejected' :\n    json.statusCode === 429 ? 'retry' : 'uncertain';\n  return {json: {id: claim.id, lease: claim.lease, state, receipt: state === 'sent' ? receipt : null}, pairedItem: index};\n});"
+      }
+    },
+    {
+      "id": "e0851eb9-0cdb-5123-b794-e97ae4e27eaf",
+      "name": "Verify delivery Message-ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        900
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(({json}, index) => {\n  const claim = $(\"Recheck eligibility and claim review email\").itemMatching(index).json;\n  const match = json.messages?.find(message => message.MessageID === claim.message_id);\n  return {json: {id: claim.id, lease: claim.lease, receipt: match?.ID || null,\n    state: match ? 'sent' : 'uncertain'}, pairedItem: index};\n});"
+      }
+    },
+    {
+      "id": "1872a06a-a209-5930-a7f9-3d08e375987f",
+      "name": "Persist delivery outcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2540,
+        630
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/automation/review/deliveries/' + $json.id }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {lease: $json.lease, state: $json.state, receipt: $json.receipt} }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e3d7852f-c7b3-52f5-9004-b58fd648f111",
+      "name": "Record delivery result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2790,
+        630
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34b4fbbf-9244-550e-bc0e-0667ba86152a",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.state ?? 'temporary_error' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6d51f00a-d1a1-519e-b9c4-5d8590fce533",
+      "name": "Record skipped or rejected candidate",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        670
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8ca17ead-2378-53af-ab5e-12a34014f611",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.state === 'sent' ? 'already_sent' : $json.state ?? ($json.detail ? 'permanent_error' : 'temporary_error') }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "136377cd-de74-5363-a253-cadd2cec789b",
+      "name": "Choose delivery action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1530,
+        500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "0b92eafa-293e-5da9-b7a0-296c82237d88",
+                    "leftValue": "={{ $json.action === 'send' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Send claimed email"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "9890e219-c231-563f-9ac1-6259ab9a0404",
+                    "leftValue": "={{ $json.action === 'reconcile' }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Reconcile uncertain delivery"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "92813122-0d2b-5cb8-813c-a458ccfcfde1",
+      "name": "Summarize execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const counts = {};\nconst problems = new Set(['temporary_error', 'permanent_error', 'processing_timeout',\n  'uncertain', 'retry', 'rejected', 'retry_limit', 'error']);\nfor (const {json} of $input.all()) {\n  const outcome = json.outcome;\n  if (outcome && outcome !== 'nothing_to_do') counts[outcome] = (counts[outcome] ?? 0) + 1;\n}\nconst entries = Object.entries(counts);\nconst issues = entries.filter(([key]) => problems.has(key)).reduce((count, [, value]) => count + value, 0);\nconst total = entries.reduce((count, [, value]) => count + value, 0);\nreturn [{json: {counts, outcome: issues === 0 ? 'success' : issues === total ? 'failed' : 'partial'}}];"
+      }
+    },
+    {
+      "id": "d5b4beb8-9a4b-5e5d-9533-a82d12b51987",
+      "name": "Record execution in InvoiceFlow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3310,
+        380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/automation/review/runs/' + $execution.id }}",
+        "options": {
+          "timeout": 12000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}"
+      }
+    },
+    {
+      "id": "34a281ef-502d-5559-a52b-2c6215c261f1",
+      "name": "Fail execution on operational errors",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3770,
+        560
+      ],
+      "parameters": {
+        "errorMessage": "InvoiceFlow automation recorded operational failures. See the execution summary."
+      }
+    },
+    {
+      "id": "3afc619d-4b6c-5162-930f-d0aeabca5fac",
+      "name": "Execution complete",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3770,
+        380
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76e8e6c1-e2ea-547f-96ec-e7ae87c16492",
+              "name": "outcome",
+              "type": "string",
+              "value": "={{ $json.outcome }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ea21eda6-f565-5e6e-9f30-c69d25631da0",
+      "name": "Operational failures?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3545,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "01e358bd-4c63-5465-bf30-f1e2071929b4",
+              "leftValue": "={{ $json.outcome !== 'success' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read unresolved invoice candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read unresolved invoice candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read unresolved invoice candidates": {
+      "main": [
+        [
+          {
+            "node": "Expand review candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand review candidates": {
+      "main": [
+        [
+          {
+            "node": "Categorize technical or human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Categorize technical or human review": {
+      "main": [
+        [
+          {
+            "node": "For each delivery candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "For each delivery candidate": {
+      "main": [
+        [
+          {
+            "node": "Summarize execution",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Candidate available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidate available?": {
+      "main": [
+        [
+          {
+            "node": "Recheck eligibility and claim review email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No delivery candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck eligibility and claim review email": {
+      "main": [
+        [
+          {
+            "node": "Choose delivery action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose delivery action": {
+      "main": [
+        [
+          {
+            "node": "Deliver HTML email to Mailpit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find existing Mailpit receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record skipped or rejected candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deliver HTML email to Mailpit": {
+      "main": [
+        [
+          {
+            "node": "Classify send result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify send result": {
+      "main": [
+        [
+          {
+            "node": "Persist delivery outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist delivery outcome": {
+      "main": [
+        [
+          {
+            "node": "Record delivery result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find existing Mailpit receipt": {
+      "main": [
+        [
+          {
+            "node": "Verify delivery Message-ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify delivery Message-ID": {
+      "main": [
+        [
+          {
+            "node": "Persist delivery outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No delivery candidates": {
+      "main": [
+        [
+          {
+            "node": "For each delivery candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record delivery result": {
+      "main": [
+        [
+          {
+            "node": "For each delivery candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record skipped or rejected candidate": {
+      "main": [
+        [
+          {
+            "node": "For each delivery candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize execution": {
+      "main": [
+        [
+          {
+            "node": "Record execution in InvoiceFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record execution in InvoiceFlow": {
+      "main": [
+        [
+          {
+            "node": "Operational failures?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operational failures?": {
+      "main": [
+        [
+          {
+            "node": "Fail execution on operational errors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execution complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 900,
+    "saveManualExecutions": true,
+    "timezone": "Asia/Damascus"
+  }
+}

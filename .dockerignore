@@ -1,0 +1,14 @@
+.git
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/.next
+**/.venv
+frontend
+docs
+data
+qa-results
+.env*
+.agents
+AGENTS.md
+n8n
