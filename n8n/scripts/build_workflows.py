@@ -136,7 +136,7 @@ return [{json: {counts, outcome: issues === 0 ? 'success' : issues === total ? '
 
     def save(self, filename):
         (ROOT / "workflows" / filename).write_text(
-            json.dumps(self.workflow, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            json.dumps(self.workflow, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def paginated(param, value, finished, limit):

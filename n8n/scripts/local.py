@@ -147,7 +147,8 @@ def export_sanitized(compose, target):
         result["settings"] = template["settings"]
         if result != template:
             raise ValueError("The deployed workflow has unreviewed content. Review it in the source template first.")
-        (target / filename).write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        (target / filename).write_text(
+            json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def recover(config, scope, delivery, allow_retry):
