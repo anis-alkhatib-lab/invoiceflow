@@ -37,6 +37,7 @@ class MailAttachment(Base):
     position: Mapped[int]
     filename: Mapped[str]
     size: Mapped[int]
+    sha256: Mapped[str | None]
     reason: Mapped[str | None]
     created_at: Mapped[str]
 
@@ -73,6 +74,7 @@ class Attachment(Input):
     part: SafeID
     filename: str = Field(max_length=1024)
     size: int = Field(ge=0)
+    sha256: HashID | None = None
 
 
 class Mail(Input):
@@ -309,11 +311,22 @@ def automation_router():
                 position = index if part else -1
                 key = digest(message_key, position)
                 saved = session.execute(attachment_rows().where(MailAttachment.id == key)).one_or_none()
+                filename = part.filename.replace("\\", "/").rsplit("/", 1)[-1][:255] if part else ""
+                size = part.size if part else 0
+                checksum = part.sha256 if part else None
+                if saved and part:
+                    prior, prior_document = saved
+                    prior_checksum = prior.sha256 or (prior_document.digest if prior_document else None)
+                    if (filename != prior.filename or size != prior.size or
+                            (checksum and prior_checksum and checksum != prior_checksum)):
+                        key = digest(message_key, position, filename, size, checksum or "")
+                        saved = session.execute(attachment_rows().where(MailAttachment.id == key)).one_or_none()
                 existing = saved is not None
                 if saved:
                     row, document = saved
+                    if row.sha256 is None and checksum:
+                        row.sha256 = checksum
                 else:
-                    filename = part.filename.replace("\\", "/").rsplit("/", 1)[-1][:255] if part else ""
                     reason = None
                     if not part:
                         reason = "no_attachment"
@@ -324,7 +337,7 @@ def automation_router():
                     elif not part.size:
                         reason = "unreadable"
                     row = MailAttachment(id=key, message_key=message_key, position=position, filename=filename,
-                                         size=part.size if part else 0, reason=reason, created_at=now())
+                                         size=size, sha256=checksum, reason=reason, created_at=now())
                     session.add(row)
                     document = None
                 results.append({**attachment_view(row, document), "existing": existing,
@@ -349,10 +362,12 @@ def automation_router():
                 raise HTTPException(404, "attachment_not_found")
             if row.reason:
                 raise HTTPException(422, row.reason)
-            filename, size = row.filename, row.size
+            filename, size, checksum = row.filename, row.size, row.sha256
         incoming = Incoming.read(filename, file.file)
         if len(incoming.payload) != size:
             raise HTTPException(422, "attachment_size_mismatch")
+        if checksum and incoming.digest != checksum:
+            raise HTTPException(422, "attachment_checksum_mismatch")
         try:
             store.upload("Email attachment", "mail:" + key, [incoming])
         except Conflict as exc:
@@ -431,9 +446,10 @@ def automation_router():
                 raise HTTPException(404, "delivery_not_found")
             if delivery.lease != data.lease:
                 raise HTTPException(409, "delivery_claim_changed")
-            if delivery.state in ("sending", "uncertain"):
+            if delivery.state in ("sending", "uncertain") and delivery.state != data.state:
                 delivery.state = data.state
-                delivery.updated_at = now()
+                if data.state != "uncertain":
+                    delivery.updated_at = now()
                 if data.state == "sent":
                     delivery.sent_at = delivery.updated_at
                     delivery.receipt = data.receipt

@@ -181,6 +181,9 @@ class Store:
             if "review_episode" not in columns:
                 session.execute(text("ALTER TABLE documents ADD COLUMN review_episode INTEGER NOT NULL DEFAULT 0"))
                 session.execute(text("UPDATE documents SET review_episode = 1 WHERE status IN ('Review', 'Duplicate')"))
+            attachment_columns = {row.name for row in session.execute(text("PRAGMA table_info(automation_attachments)"))}
+            if attachment_columns and "sha256" not in attachment_columns:
+                session.execute(text("ALTER TABLE automation_attachments ADD COLUMN sha256 VARCHAR"))
             if session.get(DocumentSequence, 1) is None:
                 last_id = session.scalar(select(func.max(Document.id))) or 0
                 session.add(DocumentSequence(id=1, last_id=last_id))

@@ -59,7 +59,7 @@
         155
       ],
       "parameters": {
-        "content": "## 2 · Register individual attachments\nInvoiceFlow validates type and size and stores Message-ID plus attachment position. Existing outcomes skip uploads.",
+        "content": "## 2 · Register individual attachments\nInvoiceFlow validates type, size and SHA-256. A reused Message-ID can carry a different attachment. Replays keep their stored outcomes.",
         "width": 1100,
         "height": 530,
         "color": 4
@@ -77,7 +77,7 @@
       "parameters": {
         "content": "## 3 · Route and process attachments\nPoll durable document status with increasing delays. Later runs resume pending attachments without uploading them again.",
         "width": 3000,
-        "height": 690,
+        "height": 830,
         "color": 5
       }
     },
@@ -176,8 +176,8 @@
       }
     },
     {
-      "id": "87100a6b-8867-5007-8a24-52e4d1582f04",
-      "name": "Select invoice emails",
+      "id": "87bd8a85-e2f8-5e2a-9079-30006bb43530",
+      "name": "Filter inbox",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -247,7 +247,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ {\n  message_id: $json.MessageID || $json.ID, mailbox_id: $json.ID,\n  attachments: ($json.Attachments ?? []).map(part => ({\n    part: part.PartID, filename: part.FileName || 'attachment', size: part.Size\n  }))\n} }}"
+        "jsonBody": "={{ {\n  message_id: $json.MessageID || $json.ID, mailbox_id: $json.ID,\n  attachments: ($json.Attachments ?? []).map(part => ({\n    part: part.PartID, filename: part.FileName || 'attachment', size: part.Size,\n    sha256: part.Checksums?.SHA256 ?? null\n  }))\n} }}"
       },
       "onError": "continueRegularOutput"
     },
@@ -274,8 +274,8 @@
       }
     },
     {
-      "id": "1b7421b5-d29b-559f-9396-e1d3d74350e3",
-      "name": "Invoice emails found?",
+      "id": "191f9319-da89-57de-b3b4-d380f8b1d059",
+      "name": "Invoices found?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
@@ -293,7 +293,7 @@
           "combinator": "and",
           "conditions": [
             {
-              "id": "9c8f0803-3637-5955-872e-ddc2814dab5d",
+              "id": "12eb4b18-e5a2-57f7-a47c-01b44ed5f34d",
               "leftValue": "={{ !$json.empty }}",
               "operator": {
                 "type": "boolean",
@@ -572,7 +572,7 @@
       "typeVersion": 3.4,
       "position": [
         4530,
-        955
+        1000
       ],
       "parameters": {
         "assignments": {
@@ -594,7 +594,7 @@
       "typeVersion": 3.4,
       "position": [
         4530,
-        1070
+        1160
       ],
       "parameters": {
         "assignments": {
@@ -616,7 +616,7 @@
       "typeVersion": 3.4,
       "position": [
         4530,
-        1185
+        1320
       ],
       "parameters": {
         "assignments": {
@@ -770,7 +770,7 @@
                 "conditions": [
                   {
                     "id": "052dc025-17e8-5a13-b69a-53c4e98dfbe2",
-                    "leftValue": "={{ ['attachment_size_mismatch', 'request_conflict', 'unsupported_type', 'size_limit'].includes($json.detail) }}",
+                    "leftValue": "={{ ['attachment_size_mismatch', 'attachment_checksum_mismatch', 'request_conflict', 'unsupported_type', 'size_limit'].includes($json.detail) }}",
                     "operator": {
                       "type": "boolean",
                       "operation": "true",
@@ -920,7 +920,7 @@
       "typeVersion": 1,
       "position": [
         4820,
-        1300
+        1440
       ],
       "parameters": {}
     },
@@ -1071,25 +1071,25 @@
       "main": [
         [
           {
-            "node": "Select invoice emails",
+            "node": "Filter inbox",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Select invoice emails": {
+    "Filter inbox": {
       "main": [
         [
           {
-            "node": "Invoice emails found?",
+            "node": "Invoices found?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Invoice emails found?": {
+    "Invoices found?": {
       "main": [
         [
           {

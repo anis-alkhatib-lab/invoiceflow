@@ -108,7 +108,7 @@ export default async function Automations({ params }: PageProps<"/[locale]/autom
             {data.deliveries.length ? <ul>
               {data.deliveries.map(({ kind, state: delivery, updated_at, document_id }, index) => (
                 <li key={`${updated_at}-${index}`}>
-                  <span>{state(kind)}{document_id && <bdi> · #{document_id}</bdi>}</span>
+                  <span>{state(kind)}{document_id && <>{" · "}<bdi dir="ltr">#{document_id}</bdi></>}</span>
                   <strong>{state(delivery)}</strong>{timestamp(updated_at)}
                 </li>
               ))}

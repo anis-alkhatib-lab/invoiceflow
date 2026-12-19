@@ -151,8 +151,8 @@ def paginated(param, value, finished, limit):
 def build_ingest():
     w = Workflow("ingest", "Automated Email Invoice Processing", {"field": "minutes", "minutesInterval": 5})
     w.note("Mailbox", "## 1 · Read the invoice mailbox\nPoll Mailpit by recipient. Ignore automated mail and inspect MIME attachment metadata.", (-35, 155), 1200, 530, 5)
-    w.note("Ledger", "## 2 · Register individual attachments\nInvoiceFlow validates type and size and stores Message-ID plus attachment position. Existing outcomes skip uploads.", (1170, 155), 1100, 530, 4)
-    w.note("Worker", "## 3 · Route and process attachments\nPoll durable document status with increasing delays. Later runs resume pending attachments without uploading them again.", (2070, 730), 3000, 690, 5)
+    w.note("Ledger", "## 2 · Register individual attachments\nInvoiceFlow validates type, size and SHA-256. A reused Message-ID can carry a different attachment. Replays keep their stored outcomes.", (1170, 155), 1100, 530, 4)
+    w.note("Worker", "## 3 · Route and process attachments\nPoll durable document status with increasing delays. Later runs resume pending attachments without uploading them again.", (2070, 730), 3000, 830, 5)
     w.note("Summary", "## 4 · Record the ingestion summary\nCounts distinguish approved, review, duplicate, failed, skipped and operational errors.", (3070, 155), 1220, 535, 6)
     w.http("Read invoice inbox settings", (220, 420), "config", required=True)
     for trigger in ("Run manually", "Run on schedule"):
@@ -160,7 +160,7 @@ def build_ingest():
     w.http("Search Mailpit inbox", (460, 420), "search", api=False, required=True,
            query={"query": EXPR("'to:' + $json.inbox + ' !from:' + $json.sender"), "limit": 100},
            options=paginated("start", "$pageCount * 100", "($response.body.messages ?? []).length < 100", 11))
-    w.code("Select invoice emails", (680, 420), """const {inbox, sender} = $('Read invoice inbox settings').first().json;
+    w.code("Filter inbox", (680, 420), """const {inbox, sender} = $('Read invoice inbox settings').first().json;
 const messages = $input.all().flatMap(({json}) => json.messages ?? []);
 const unique = new Map();
 for (const message of messages) {
@@ -174,12 +174,13 @@ return [...unique.values()].reverse().map(({ID, MessageID}) => ({json: {ID, Mess
     w.http("Register message and attachments", (1260, 420), "mail", method="POST", body="""{
   message_id: $json.MessageID || $json.ID, mailbox_id: $json.ID,
   attachments: ($json.Attachments ?? []).map(part => ({
-    part: part.PartID, filename: part.FileName || 'attachment', size: part.Size
+    part: part.PartID, filename: part.FileName || 'attachment', size: part.Size,
+    sha256: part.Checksums?.SHA256 ?? null
   }))
 }""")
     w.result("Mailbox is empty", (1560, 575), "nothing_to_do")
-    w.chain("Read invoice inbox settings", "Search Mailpit inbox", "Select invoice emails")
-    w.branch("Invoice emails found?", (855, 420), "!$json.empty", "Select invoice emails",
+    w.chain("Read invoice inbox settings", "Search Mailpit inbox", "Filter inbox")
+    w.branch("Invoices found?", (855, 420), "!$json.empty", "Filter inbox",
              "Read MIME attachment metadata", "Mailbox is empty")
     w.connect("Read MIME attachment metadata", "Register message and attachments")
     w.code("Expand intake ledger entries", (1510, 420), """const attachments = new Map();
@@ -220,9 +221,9 @@ return [...attachments.values(), ...failures];""")
       json.body?.status ?? (transient ? 'temporary_error' : 'permanent_error')}, pairedItem: index};
 });""")
     w.result("Record review queue outcome", (4530, 840), EXPR("$json.result"))
-    w.result("Record approved invoice", (4530, 955), "Approved")
-    w.result("Record failed document", (4530, 1070), "Failed")
-    w.result("Record polling or processing error", (4530, 1185), EXPR("$json.result"))
+    w.result("Record approved invoice", (4530, 1000), "Approved")
+    w.result("Record failed document", (4530, 1160), "Failed")
+    w.result("Record polling or processing error", (4530, 1320), EXPR("$json.result"))
     w.switch("Can this attachment be submitted?", (2170, 900), "For each attachment", [
         ("$json.status === 'ready'", "Download and submit", "Download attachment from Mailpit"),
         ("$json.status === 'Pending'", "Resume processing watch", "Start processing watch"),
@@ -234,7 +235,7 @@ return [...attachments.values(), ...failures];""")
     w.switch("Was the attachment queued?", (2840, 900), "Queue document in InvoiceFlow", [
         ("$json.status === 'Pending'", "Watch the worker", "Start processing watch"),
         ("Boolean($json.document_id)", "Already processed", "Use persisted or skipped outcome"),
-        ("['attachment_size_mismatch', 'request_conflict', 'unsupported_type', 'size_limit'].includes($json.detail)",
+        ("['attachment_size_mismatch', 'attachment_checksum_mismatch', 'request_conflict', 'unsupported_type', 'size_limit'].includes($json.detail)",
          "Permanent rejection", "Record permanent attachment error"),
     ], "Record temporary attachment error")
     w.chain("Start processing watch", "Wait before status check", "Read persisted processing result", "Plan next status check")
@@ -245,7 +246,7 @@ return [...attachments.values(), ...failures];""")
         ("$json.result === 'Approved'", "Financial reporting", "Record approved invoice"),
         ("$json.result === 'Failed'", "Technical failure", "Record failed document"),
     ], "Record polling or processing error")
-    w.add("Return outcome to the attachment batch", "noOp", 1, (4820, 1300))
+    w.add("Return outcome to the attachment batch", "noOp", 1, (4820, 1440))
     for result in ("Use persisted or skipped outcome", "Record temporary attachment error",
                    "Record permanent attachment error", "Record review queue outcome", "Record approved invoice",
                    "Record failed document", "Record polling or processing error"):

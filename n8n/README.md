@@ -93,7 +93,7 @@ The sender uses SMTP over the Compose network and reads the configured demo reci
 
 Open **Optional manual report dates** in the financial workflow to include today's approvals. Set `start` to today and `end` to tomorrow in the reporting timezone, then execute from the manual trigger. The end date is exclusive. A new `regeneration` label explicitly requests another copy for the same dates. Reusing the label retries that same delivery. Scheduled executions ignore those manual parameters.
 
-[90-second walkthrough](docs/WALKTHROUGH.md) · [Metric definitions and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md)
+[90-second walkthrough](docs/WALKTHROUGH.md) · [Metric definitions and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md) · [Independent audit](docs/AUDIT.md)
 
 ### Import and export
 

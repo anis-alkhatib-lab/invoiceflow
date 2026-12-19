@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import io
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -64,6 +65,32 @@ def test_mail_idempotency_scope_and_terminal_outcomes(automated):
         time.sleep(0.1)
     else:
         pytest.fail("Worker did not approve the synthetic text invoice")
+
+
+def test_reused_message_id_distinguishes_same_size_attachments(automated):
+    with ZipFile(FIXTURES) as archive:
+        original, revised = (archive.read(name) for name in ("07-en-text.pdf", "06-ar-text.pdf"))
+    size = max(len(original), len(revised))
+    original, revised = (payload.ljust(size, b" ") for payload in (original, revised))
+    api = automated
+    url = f"{API}/ingest/mail"
+    headers = auth("ingest")
+    data = {"message_id": "<reused@mail.test>", "mailbox_id": "mail-1"}
+    metadata = {"part": "1", "filename": "invoice.pdf", "size": size}
+    old = api.post(url, json={**data, "attachments": [metadata]}, headers=headers).json()["attachments"][0]
+    assert api.post(f"{API}/ingest/attachments/{old['id']}", headers=headers,
+                    files={"file": ("invoice.pdf", original)}).status_code == 200
+    revised_part = {**metadata, "sha256": hashlib.sha256(revised).hexdigest()}
+    data = {**data, "mailbox_id": "mail-2", "attachments": [revised_part]}
+    second = api.post(url, json=data, headers=headers).json()["attachments"][0]
+    assert second["id"] != old["id"] and second["status"] == "ready"
+    endpoint = f"{API}/ingest/attachments/{second['id']}"
+    wrong = api.post(endpoint, headers=headers, files={"file": ("invoice.pdf", original)})
+    assert wrong.status_code == 422 and wrong.json()["detail"] == "attachment_checksum_mismatch"
+    assert api.post(endpoint, headers=headers, files={"file": ("invoice.pdf", revised)}).status_code == 200
+    replay = api.post(url, json={**data, "mailbox_id": "mail-3"}, headers=headers).json()["attachments"][0]
+    assert replay["id"] == second["id"] and replay["document_id"] is not None
+    assert len(api.get("/api/batches").json()) == 2
 
 
 def test_review_claim_rechecks_and_limits_reminders(automated, monkeypatch):
@@ -149,3 +176,23 @@ def test_uncertain_delivery_reconciliation_never_sends_twice(automated):
     assert api.post(delivery, json={**request, "state": "sent", "receipt": "confirmed-mailpit-id"},
                     headers=auth("report")).json()["state"] == "sent"
     assert api.post(endpoint + "/report-claim", json=options, headers=auth("report")).json()["state"] == "sent"
+
+
+def test_uncertain_lookups_preserve_recovery_deadline(automated, monkeypatch):
+    api = automated
+    clock = datetime(2026, 3, 18, 8, tzinfo=timezone.utc)
+    monkeypatch.setattr(automation, "utc", lambda: clock)
+    monkeypatch.setattr(automation, "now", lambda: clock.isoformat())
+    endpoint = f"{API}/report"
+    options = {"recipient": "management@example.test", "start": "2026-03-17", "end": "2026-03-18"}
+    claim = api.post(endpoint + "/report-claim", json=options, headers=auth("report")).json()
+    delivery = endpoint + f"/deliveries/{claim['id']}"
+    request = {"lease": claim["lease"], "state": "uncertain"}
+    clock += timedelta(seconds=15)
+    assert api.post(delivery, json=request, headers=auth("report")).json()["state"] == "uncertain"
+    clock += timedelta(seconds=70)
+    assert api.post(endpoint + "/report-claim", json=options, headers=auth("report")).json()["action"] == "reconcile"
+    assert api.post(delivery, json=request, headers=auth("report")).json()["state"] == "uncertain"
+    clock += timedelta(seconds=6)
+    result = api.post(delivery + "/recover", json={"lease": claim["lease"]}, headers=auth("report"))
+    assert result.status_code == 200 and result.json()["state"] == "retry"
