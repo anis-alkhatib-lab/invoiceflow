@@ -2,6 +2,12 @@
 
 Self-hosted n8n connects a synthetic invoice inbox to the InvoiceFlow worker, a bilingual review queue, and scheduled Excel reporting. Use the editor to see each business step and Mailpit to inspect the messages it delivers.
 
+The setup demonstrates how a bookkeeping team can collect supplier files, route OCR and financial exceptions to a reviewer, and send a period-end workbook. InvoiceFlow maintains document state, approval rules, reporting metrics and spreadsheet values. n8n controls when those steps run and when mail is sent.
+
+![Published email intake workflow with its attachment and processing branches](screenshots/01-email-invoice-processing.png)
+
+[Review workflow](screenshots/02-human-review.png) · [Financial reporting workflow](screenshots/03-financial-reporting.png) · [Successful execution](screenshots/04-successful-execution.png) · [Automation activity](screenshots/11-automation-activity.png)
+
 ## Architecture
 
 ```mermaid
@@ -91,9 +97,24 @@ python n8n/scripts/local.py run report
 
 The sender uses SMTP over the Compose network and reads the configured demo recipient. To send from the host, use `python n8n/examples/send_demo.py` with `--port` and `--to` for custom settings. The sample uses the project's synthetic invoice ZIP. It sends English and Arabic text PDFs, Arabic PNG and English JPEG scans, a mismatch, a corrupt PDF, an unsupported text file, a duplicate under a new envelope, and an empty email. `--replay` sends the first email twice with the exact same Message-ID. Watch the real records in InvoiceFlow and open outgoing messages in Mailpit.
 
+| Workflow | Example input | Where to inspect output |
+| --- | --- | --- |
+| Email intake | A message to `invoices@example.test` with [English](examples/english-invoice.pdf) and [Arabic](examples/arabic-invoice.pdf) PDFs plus an unsupported attachment | [Mailpit inbound message](screenshots/05-incoming-invoice-mail.png), the attachment outcomes in Automations, and the InvoiceFlow record |
+| Human review | The [Arabic scan](examples/arabic-ocr-scan.png) in Review needs a bookkeeper to confirm its fields | [Review email](screenshots/07-human-review-notification.png) and the invoice link in that email |
+| Reporting | The selected local approval range and `management@example.test` | [Management email](screenshots/08-financial-management-email.png), [Excel attachment](screenshots/15-mailpit-excel-attachment.png), and a [preview of the workbook](screenshots/16-excel-workbook.png). [Download the synthetic XLSX](examples/management-report.xlsx) |
+
 Open **Optional manual report dates** in the financial workflow to include today's approvals. Set `start` to today and `end` to tomorrow in the reporting timezone, then execute from the manual trigger. The end date is exclusive. A new `regeneration` label explicitly requests another copy for the same dates. Reusing the label retries that same delivery. Scheduled executions ignore those manual parameters.
 
-[90-second walkthrough](docs/WALKTHROUGH.md) · [Metric definitions and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md) · [Independent audit](docs/AUDIT.md)
+[90-second recording](../docs/automation-walkthrough.webm) · [Workflow walkthrough](docs/WALKTHROUGH.md) · [Metric definitions and recovery](docs/OPERATIONS.md) · [Verification](docs/VERIFICATION.md) · [Independent audit](docs/AUDIT.md)
+
+### Troubleshooting
+
+- **An inbox run finds no work.** Check the configured recipient, the Mailpit message's To field, and the attachment outcome in Automations. The helper sends by SMTP inside Compose, which also works when Docker Desktop's published SMTP port connects without returning a banner.
+- **Credential mapping or node execution fails.** Check that the local owner exists, run `install`, and check the n8n run history. The integration uses separate API keys for intake, review, and reporting.
+- **A delivery is uncertain.** Check the receipt for the deterministic Message-ID before retrying. The [recovery procedure](docs/OPERATIONS.md#idempotency-and-recovery) explains the 90-second deadline and manual confirmation for a known failed send.
+- **A daily workbook has no rows.** Verify the current approval timestamps and local date range. An empty approved period delivers a headings-only workbook. The report's received and approved cohorts are independent.
+
+Mailpit retains 1,000 messages in the local profile. Review runs are bounded to 2,000 candidate rows. Each supported attachment stays subject to the 5 MB document limit. See [integration test commands](docs/VERIFICATION.md#reproduce) for scheduled, restart, and delivery-failure checks.
 
 ### Import and export
 

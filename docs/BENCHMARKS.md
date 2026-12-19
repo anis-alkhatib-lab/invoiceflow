@@ -1,6 +1,6 @@
 # Fixture benchmark
 
-The [independent answer key](../fixtures/answer-key.json) describes the printed values. The scorer compares seven normalized fields on 27 unique readable files, before correction. It includes the printed totals on the two intentionally invalid invoices. A missing field counts as a miss, and a document is exact only when all seven fields match.
+The [independent answer key](../fixtures/answer-key.json) describes the printed values. Each run submits 30 files across the two [supported layouts](LAYOUTS.md): 22 unique text PDFs, five readable scans, two additional exact duplicates, and a corrupt file. The scorer compares seven fields on the 27 unique readable files before correction, including the printed amounts on two intentionally inconsistent invoices. It compares normalized supplier names, text identifiers with leading zeroes, ISO dates, uppercase currencies and two-decimal amounts. A missing field counts as a miss, and a document is exact when all seven fields match. Language grouping uses the fixture labels for evaluation only. The worker does not read the filenames to derive invoice values or access the answer key.
 
 | Before correction | Field matches | Field accuracy | Exact invoices |
 | --- | ---: | ---: | ---: |
@@ -8,14 +8,16 @@ The [independent answer key](../fixtures/answer-key.json) describes the printed 
 | OCR scans | 32 / 35 | 91.4% | 4 / 5 |
 | All readable unique invoices | 186 / 189 | 98.4% | 26 / 27 |
 
+Both latest runs produced the same language breakdown: **English 119/119 fields and 17/17 invoices**, **Arabic 67/70 fields and 9/10 invoices**. Both PDFs with embedded text and scans are included in these language totals.
+
 Supplier, invoice number, invoice date, and currency each matched 27/27. Subtotal, VAT, and total each matched 26/27. In the baseline, the three amounts on `22-ar-scan.png` required entry from the source. Their original OCR readings remain in the record. A second run changed the amounts and label punctuation and shuffled and renamed the files. It produced the same field and document scores. On that run, the Arabic-digit total was read as `6001.00` instead of `405.56`, while the other two amounts were unreadable. The invoice remained in Review.
 
-| Run | Batch elapsed | Summed worker time | Approved SAR | Approved AED |
-| --- | ---: | ---: | ---: | ---: |
-| Standard fixture | 8.41 s | 7.68 s | 4,802.72 | 4,047.72 |
-| Renamed and varied fixture | 12.06 s | 10.55 s | 4,025.32 | 3,392.52 |
+| Latest run | Batch elapsed | Elapsed per submitted file | Summed worker time | Approved SAR | Approved AED |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard fixture | 4.872 s | 0.162 s | 4.432 s | 4,802.72 | 4,047.72 |
+| Renamed, varied and shuffled fixture | 5.474 s | 0.182 s | 4.921 s | 4,025.32 | 3,392.52 |
 
-Batch elapsed includes submission, sequential processing, and polling until the last record settles. Worker time is the sum of recorded extraction and validation time for processed records. The runs used Docker Desktop on an AMD Ryzen 7 5800H, Linux x86‑64 containers, Python 3.13, PyMuPDF 1.27.2 and Tesseract 5.3.0 with `ara` and `eng`. Other verification tasks shared the host during timing. These figures describe a small synthetic sample.
+Batch elapsed includes submission, sequential processing, and polling until the last record settles. Elapsed per submitted file divides wall time by 30, including duplicates and the corrupt file. Worker time adds the recorded durations for extraction and validation. The runs used separate fresh SQLite volumes in Docker Desktop on an AMD Ryzen 7 5800H, Linux x86‑64 containers, Python 3.13.18, PyMuPDF 1.27.2 and Tesseract 5.3.0 with `ara` and `eng`. Fonts included Noto Arabic and DejaVu. These timings and accuracy figures describe the tested synthetic layouts and vary with the hardware and workload.
 
 ## Acceptance
 
